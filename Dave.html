@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Davey FX Delivery</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    :root {
+      --primary: #1e40af;
+      --accent: #22c55e;
+      --danger: #ef4444;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+    body { font-family: Arial, sans-serif; background: var(--bg); margin: 0; color: var(--text); }
+    header { background: linear-gradient(135deg, var(--primary), #0ea5e9); color: white; padding: 16px; text-align: center; }
+    .logo { width: 56px; height: 56px; border-radius: 50%; background: white; color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: bold; margin-bottom: 6px; }
+    .tabs { display: flex; background: var(--card); position: sticky; top: 0; }
+    .tab { flex: 1; padding: 12px; text-align: center; border-bottom: 2px solid transparent; font-weight: bold; color: var(--muted); }
+    .tab.active { border-bottom: 2px solid var(--primary); color: var(--primary); }
+    .card { background: var(--card); margin: 12px; padding: 14px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.05); }
+    input, button, select { width: 100%; padding: 12px; margin-top: 10px; border-radius: 10px; border: 1px solid #e5e7eb; font-size: 16px; }
+    button.primary { background: var(--primary); color: white; border: none; }
+    button.accent { background: var(--accent); color: #052e16; border: none; }
+    button.danger { background: var(--danger); color: white; border: none; }
+    .order { border: 1px solid #eef2f7; padding: 10px; border-radius: 10px; margin-top: 10px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; background: #e5f6ef; color: #065f46; }
+    .timer { font-weight: bold; color: var(--danger); }
+    .map { height: 160px; border-radius: 12px; background: #e5e7eb; display: flex; align-items: center; justify-content: center; color: #475569; font-weight: bold; margin-top: 10px; }
+    .hidden { display: none; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">DFX</div>
+  <h2>Davey FX</h2>
+  <p>Fast delivery. Safe service.</p>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('login')">Login</div>
+  <div class="tab" onclick="showTab('create')">Create</div>
+  <div class="tab" onclick="showTab('orders')">Orders</div>
+  <div class="tab" onclick="showTab('track')">Track</div>
+  <div class="tab" onclick="showTab('rider')">Rider</div>
+  <div class="tab" onclick="showTab('pay')">Pay</div>
+</div>
+
+<div id="login" class="card">
+  <h3>Login</h3>
+  <select id="role">
+    <option value="customer">Customer</option>
+    <option value="rider">Rider</option>
+    <option value="admin">Admin</option>
+  </select>
+  <input type="text" id="username" placeholder="Username">
+  <button class="primary" onclick="login()">Login</button>
+</div>
+
+<div id="create" class="card hidden">
+  <h3>Create Delivery</h3>
+  <div class="row">
+    <input type="text" id="from" placeholder="Pickup location">
+    <input type="text" id="to" placeholder="Drop off location">
+  </div>
+  <input type="text" id="name" placeholder="Receiver name">
+  <input type="number" id="price" placeholder="Price">
+  <button class="primary" onclick="createOrder()">Create order</button>
+  <p id="trackCodeBox"></p>
+</div>
+
+<div id="orders" class="card hidden">
+  <h3>All Orders</h3>
+  <div id="orderList">No orders yet</div>
+</div>
+
+<div id="track" class="card hidden">
+  <h3>Track Delivery</h3>
+  <input type="text" id="trackInput" placeholder="Enter tracking code">
+  <button class="primary" onclick="trackOrder()">Track</button>
+  <div id="trackResult"></div>
+  <div class="map" id="mapBox">Live map preview</div>
+</div>
+
+<div id="rider" class="card hidden">
+  <h3>Rider Dashboard</h3>
+  <div id="riderList">No orders</div>
+</div>
+
+<div id="pay" class="card hidden">
+  <h3>Payment</h3>
+  <div class="order">
+    <div>Account name</div>
+    <input type="text" id="accName" placeholder="Edit locally">
+    <div>Bank or app</div>
+    <input type="text" id="bankName" placeholder="Edit locally">
+    <div>Account number</div>
+    <input type="text" id="accNum" placeholder="Edit locally">
+    <button class="accent" onclick="savePay()">Save details</button>
+  </div>
+  <div class="order">
+    <div>Payment timer</div>
+    <div class="timer" id="timer">20:00</div>
+    <button class="danger" onclick="startTimer()">Start 20 min timer</button>
+  </div>
+</div>
+
+<script>
+  var orders = JSON.parse(localStorage.getItem("dfx_orders") || "[]");
+  var user = JSON.parse(localStorage.getItem("dfx_user") || "null");
+  var pay = JSON.parse(localStorage.getItem("dfx_pay") || "{}");
+  var timerInt = null;
+  var remain = 20 * 60;
+
+  function saveAll() {
+    localStorage.setItem("dfx_orders", JSON.stringify(orders));
+    localStorage.setItem("dfx_user", JSON.stringify(user));
+    localStorage.setItem("dfx_pay", JSON.stringify(pay));
+  }
+
+  function showTab(tab) {
+    var tabs = ["login","create","orders","track","rider","pay"];
+    for (var i = 0; i < tabs.length; i++) {
+      document.getElementById(tabs[i]).classList.add("hidden");
+      document.getElementsByClassName("tab")[i].classList.remove("active");
+    }
+    document.getElementById(tab).classList.remove("hidden");
+    var map = { login:0, create:1, orders:2, track:3, rider:4, pay:5 };
+    document.getElementsByClassName("tab")[map[tab]].classList.add("active");
+  }
+
+  function login() {
+    var role = document.getElementById("role").value;
+    var username = document.getElementById("username").value;
+    if (username === "") { alert("Enter username"); return; }
+    user = { role: role, name: username };
+    saveAll();
+    showTab(role === "customer" ? "create" : role === "rider" ? "rider" : "orders");
+  }
+
+  function makeCode() {
+    return "DFX" + Math.floor(100000 + Math.random() * 900000);
+  }
+
+  function createOrder() {
+    var from = document.getElementById("from").value;
+    var to = document.getElementById("to").value;
+    var name = document.getElementById("name").value;
+    var price = document.getElementById("price").value;
+    if (from === "" || to === "" || name === "" || price === "") { alert("Fill all fields"); return; }
+
+    var code = makeCode();
+    var order = { from: from, to: to, name: name, price: price, code: code, status: "Pending", paid: false, createdAt: Date.now() };
+    orders.push(order);
+    saveAll();
+    document.getElementById("trackCodeBox").innerHTML = "Tracking code: " + code;
+    renderOrders();
+    renderRider();
+    clearForm();
+  }
+
+  function renderOrders() {
+    var html = "";
+    for (var i = 0; i < orders.length; i++) {
+      var paid = orders[i].paid ? "Paid" : "Unpaid";
+      html += "<div class='order'>";
+      html += "<div><b>From:</b> " + orders[i].from + "</div>";
+      html += "<div><b>To:</b> " + orders[i].to + "</div>";
+      html += "<div><b>Receiver:</b> " + orders[i].name + "</div>";
+      html += "<div><b>Code:</b> " + orders[i].code + "</div>";
+      html += "<div class='badge'>Status: " + orders[i].status + "</div>";
+      html += "<div class='badge'>Payment: " + paid + "</div>";
+      html += "</div>";
+    }
+    document.getElementById("orderList").innerHTML = html || "No orders yet";
+  }
+
+  function renderRider() {
+    var html = "";
+    for (var i = 0; i < orders.length; i++) {
+      html += "<div class='order'>";
+      html += "<div>" + orders[i].from + " to " + orders[i].to + "</div>";
+      html += "<select onchange='setStatus(" + i + ", this.value)'>";
+      html += "<option>Pending</option>";
+      html += "<option>On the way</option>";
+      html += "<option>Delivered</option>";
+      html += "</select>";
+      html += "</div>";
+    }
+    document.getElementById("riderList").innerHTML = html || "No orders";
+  }
+
+  function setStatus(i, value) {
+    orders[i].status = value;
+    saveAll();
+    renderOrders();
+  }
+
+  function trackOrder() {
+    var code = document.getElementById("trackInput").value;
+    var found = null;
+    for (var i = 0; i < orders.length; i++) if (orders[i].code === code) found = orders[i];
+    if (!found) { document.getElementById("trackResult").innerHTML = "No order found"; return; }
+
+    document.getElementById("trackResult").innerHTML =
+      "<div class='order'>" +
+      "<div><b>From:</b> " + found.from + "</div>" +
+      "<div><b>To:</b> " + found.to + "</div>" +
+      "<div><b>Receiver:</b> " + found.name + "</div>" +
+      "<div class='badge'>Status: " + found.status + "</div>" +
+      "</div>";
+
+    document.getElementById("mapBox").innerHTML = "Map hook ready";
+  }
+
+  function savePay() {
+    pay.name = document.getElementById("accName").value;
+    pay.bank = document.getElementById("bankName").value;
+    pay.num = document.getElementById("accNum").value;
+    saveAll();
+    alert("Saved locally");
+  }
+
+  function startTimer() {
+    if (timerInt) clearInterval(timerInt);
+    remain = 20 * 60;
+    tick();
+    timerInt = setInterval(tick, 1000);
+  }
+
+  function tick() {
+    var m = Math.floor(remain / 60);
+    var s = remain % 60;
+    document.getElementById("timer").innerHTML = (m < 10 ? "0" + m : m) + ":" + (s < 10 ? "0" + s : s);
+    if (remain <= 0) {
+      clearInterval(timerInt);
+      document.getElementById("timer").innerHTML = "Time up";
+      return;
+    }
+    remain--;
+  }
+
+  function clearForm() {
+    document.getElementById("from").value = "";
+    document.getElementById("to").value = "";
+    document.getElementById("name").value = "";
+    document.getElementById("price").value = "";
+  }
+
+  renderOrders();
+  renderRider();
+  if (pay.name) {
+    document.getElementById("accName").value = pay.name;
+    document.getElementById("bankName").value = pay.bank;
+    document.getElementById("accNum").value = pay.num;
+  }
+</script>
+
+</body>
+</html>
